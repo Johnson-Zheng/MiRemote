@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "enabled": false,
+  "profiles": [
+    {
+      "id": "browser",
+      "executables": [
+        "chrome.exe",
+        "msedge.exe",
+        "firefox.exe"
+      ],
+      "bindings": {
+        "up": {
+          "kind": "key_combo",
+          "keys": [
+            "pageup"
+          ]
+        },
+        "down": {
+          "kind": "key_combo",
+          "keys": [
+            "pagedown"
+          ]
+        },
+        "left": {
+          "kind": "key_combo",
+          "keys": [
+            "ctrl",
+            "shift",
+            "tab"
+          ]
+        },
+        "right": {
+          "kind": "key_combo",
+          "keys": [
+            "ctrl",
+            "tab"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+  <title>RC003 · button layout</title>
+  <defs>
+    <linearGradient id="alloy">
+      <stop stop-color="#8e9ba9"/><stop offset=".04" stop-color="#e4ebf0"/>
+      <stop offset=".11" stop-color="#f8fafb"/><stop offset=".64" stop-color="#d0d8df"/>
+      <stop offset=".94" stop-color="#a9b4bf"/><stop offset="1" stop-color="#74818f"/>
+    </linearGradient>
+    <linearGradient id="pad" x2="0" y2="1">
+      <stop stop-color="#37414e"/><stop offset="1" stop-color="#17202b"/>
+    </linearGradient>
+  </defs>
+  <rect x="327" y="114" width="146" height="572" rx="21" fill="url(#alloy)" stroke="#8592a0"/>
+  <g fill="url(#pad)" stroke="#111c28" stroke-width="1.4">
+    <circle cx="362" cy="153" r="16"/><circle cx="437" cy="153" r="16"/>
+    <circle cx="400" cy="244" r="60"/><circle cx="400" cy="244" r="32"/>
+    <circle cx="370" cy="334" r="23"/><circle cx="370" cy="388" r="23"/>
+    <circle cx="370" cy="442" r="23"/><circle cx="430" cy="442" r="23"/>
+    <rect x="407" y="311" width="46" height="100" rx="23"/>
+  </g>
+  <g fill="none" stroke="#f1f5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M362 145v8 M358 148a7 7 0 1 0 8 0"/>
+    <rect x="434" y="145" width="6" height="10" rx="3"/>
+    <path d="M430 152a7 7 0 0 0 14 0 M437 159v3"/>
+    <path d="M395 201l5-5 5 5 M395 287l5 5 5-5 M356 239l-5 5 5 5 M444 239l5 5-5 5 M392 244l6 6 11-12"/>
+    <path d="M375 328l-7 6 7 6 M362 388l8-7 8 7v7h-16z M362 437h16 M362 442h16 M362 447h16"/>
+    <path d="M423 334h14 M430 327v14 M423 388h14 M423 452h14"/>
+    <rect x="421" y="435" width="18" height="13" rx="2"/>
+  </g>
+  <path stroke="#707f91" stroke-width="1.3" d="M414 361h32"/>
+  <g fill="#637587"><circle cx="393" cy="640" r="2"/><circle cx="400" cy="640" r="2"/><circle cx="407" cy="640" r="2"/></g>
+</svg>

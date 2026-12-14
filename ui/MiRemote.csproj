@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWinUI>true</UseWinUI>
+    <ApplicationIcon>MiRemote.ico</ApplicationIcon>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <Nullable>enable</Nullable>
+    <RootNamespace>MiRemote</RootNamespace>
+    <AssemblyName>MiRemote</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>2.3.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208"/>
+    <PackageReference Include="System.Drawing.Common" Version="8.0.21"/>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2"/>
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2"/>
+    <Content Include="RC003.png;Icon-LICENSE.txt;Presets\*.json" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="MiRemote.ico" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always"/>
+  </ItemGroup>
+</Project>

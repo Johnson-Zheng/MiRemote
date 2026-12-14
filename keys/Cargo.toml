@@ -1,0 +1,9 @@
+[package]
+name = "mi-keys"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "mi_keys"
+[dependencies]
+serde_json = "1"

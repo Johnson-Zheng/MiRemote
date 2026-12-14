@@ -1,0 +1,14 @@
+/target/
+/dist/
+/ui/bin/
+/ui/obj/
+.vs/
+*.user
+*.log
+*.jsonl
+*.pfx
+*.key
+.env
+.env.*
+/ui/Presets/personal.json
+/preview-*/

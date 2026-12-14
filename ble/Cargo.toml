@@ -1,0 +1,11 @@
+[package]
+name = "mi-ble"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "mi_ble"
+
+[dependencies]
+windows = { version = "0.61.3", features = ["Devices_Bluetooth", "Devices_Bluetooth_GenericAttributeProfile", "Devices_Enumeration", "Foundation", "Foundation_Collections", "Storage_Streams"] }
+windows-future = "0.2.1"

@@ -1,0 +1,78 @@
+{
+  "bindings": {
+    "back": {
+      "keys": [],
+      "kind": "delete_backward"
+    },
+    "down": {
+      "keys": [],
+      "kind": "arrow_down"
+    },
+    "home": {
+      "kind": "key_combo",
+      "keys": [
+        "tab"
+      ]
+    },
+    "left": {
+      "keys": [],
+      "kind": "arrow_left"
+    },
+    "menu": {
+      "kind": "key_combo",
+      "keys": [
+        "shift",
+        "tab"
+      ]
+    },
+    "mic": {
+      "keys": [],
+      "kind": "voice"
+    },
+    "ok": {
+      "keys": [],
+      "kind": "return"
+    },
+    "power": {
+      "keys": [],
+      "kind": "escape"
+    },
+    "right": {
+      "keys": [],
+      "kind": "arrow_right"
+    },
+    "tv": {
+      "keys": [],
+      "kind": "app_switcher"
+    },
+    "up": {
+      "keys": [],
+      "kind": "arrow_up"
+    },
+    "volume_down": {
+      "keys": [],
+      "kind": "system_volume_down"
+    },
+    "volume_up": {
+      "keys": [],
+      "kind": "system_volume_up"
+    }
+  },
+  "physical_bindings": {},
+  "schema_version": 1,
+  "secondary_bindings": {
+    "home": {
+      "double_click": {
+        "kind": "show_desktop"
+      },
+      "long_press": {
+        "kind": "app_switcher"
+      }
+    },
+    "menu": {
+      "long_press": {
+        "kind": "context_menu"
+      }
+    }
+  }
+}

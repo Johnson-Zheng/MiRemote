@@ -1,0 +1,10 @@
+[package]
+name = "mi-tray"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "mi_tray"
+
+[dependencies]
+windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
