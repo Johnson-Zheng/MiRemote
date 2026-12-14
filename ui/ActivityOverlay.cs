@@ -23,6 +23,7 @@ internal sealed class ActivityOverlay
     private Bitmap? frame;
     private Point origin;
     private int animation,durationMs;
+    private bool visible,skipEntrance;
     private readonly Queue<(string label,long when)> trailItems=new();
     private static readonly WindowProc Proc=WindowProcedure;
     private static bool registered;
@@ -81,7 +82,7 @@ internal sealed class ActivityOverlay
         if(!registered){var cls=new WindowClass{proc=Proc,instance=instance,name="MiRemote2ActivityOverlay"};if(RegisterClassW(ref cls)==0)throw new System.ComponentModel.Win32Exception();registered=true;}
         hwnd=CreateWindowExW(ExStyle,"MiRemote2ActivityOverlay","",Popup,0,0,1,1,IntPtr.Zero,IntPtr.Zero,instance,IntPtr.Zero);
         if(hwnd==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
-        hideTimer.Tick+=(_,_)=>{hideTimer.Stop();ShowWindow(hwnd,0);frame?.Dispose();frame=null;};
+        hideTimer.Tick+=(_,_)=>{hideTimer.Stop();ShowWindow(hwnd,0);visible=false;frame?.Dispose();frame=null;};
         animationTimer.Tick+=(_,_)=>Animate();
     }
     private static bool IsModifier(string s)=>s.Trim().ToLowerInvariant() is "ctrl" or "control" or "左 ctrl" or "右 ctrl" or "lctrl" or "rctrl" or "alt" or "左 alt" or "右 alt" or "lalt" or "ralt" or "shift" or "左 shift" or "右 shift" or "lshift" or "rshift" or "win" or "左 win" or "右 win" or "lwin" or "rwin";
@@ -94,10 +95,12 @@ internal sealed class ActivityOverlay
     }
     public void Show(string key,string app,string action,int x,int y,int diameter,double dpi,int duration,int style,bool dark,Windows.UI.Color accent,int scale,int opacity,int placement,int motion,bool showRemote,bool showModifiers,int rounding,bool highContrast,bool trail,int modifierTone,int borderWidth,bool shadowEnabled)
     {
-        animationTimer.Stop();hideTimer.Stop();frame?.Dispose();
+        animationTimer.Stop();hideTimer.Stop();skipEntrance=visible;frame?.Dispose();
         animation=Math.Clamp(motion,0,2);durationMs=Math.Max(duration,250);
         dpi*=Math.Clamp(scale,75,150)/100.0;
-        const int w=392,h=136;
+        const int w=350;
+        bool hasAction=!string.IsNullOrWhiteSpace(action);
+        int h=hasAction?140:100;
         int width=(int)(w*dpi),height=(int)(h*dpi);
         var bitmap=new Bitmap(width,height,PixelFormat.Format32bppPArgb);
         frame=bitmap;
@@ -120,11 +123,12 @@ internal sealed class ActivityOverlay
             }
             using var accentFill=new SolidBrush(tint);
 
-            string imagePath=Path.Combine(AppContext.BaseDirectory,"RC003.png");
-            if(showRemote&&File.Exists(imagePath)){using var remote=Image.FromFile(imagePath);graphics.InterpolationMode=InterpolationMode.HighQualityBicubic;graphics.DrawImage(remote,new RectangleF(30,10,30,120),new RectangleF(326,113,148,574),GraphicsUnit.Pixel);}
+            string imagePath=MainWindow.RemoteArtwork;
+            float remoteHeight=h-16,remoteWidth=remoteHeight*148/574f,remoteX=18+(43-remoteWidth)/2;
+            if(showRemote&&File.Exists(imagePath)){using var remote=Image.FromFile(imagePath);graphics.InterpolationMode=InterpolationMode.HighQualityBicubic;graphics.DrawImage(remote,new RectangleF(remoteX,8,remoteWidth,remoteHeight),new RectangleF(326,113,148,574),GraphicsUnit.Pixel);}
             if(showRemote&&diameter>0&&key.Length!=0){
-                float cx=30+(x-326)*30f/148,cy=10+(y-113)*120f/574;
-                float radius=Math.Max(4,diameter/9f);
+                float cx=remoteX+(x-326)*remoteWidth/148,cy=8+(y-113)*remoteHeight/574;
+                float radius=Math.Max(3,diameter*remoteWidth/296f);
                 using var halo=new Pen(ink,1.5f);
                 graphics.FillEllipse(accentFill,cx-radius,cy-radius,2*radius,2*radius);
                 graphics.DrawEllipse(halo,cx-radius,cy-radius,2*radius,2*radius);
@@ -135,23 +139,24 @@ internal sealed class ActivityOverlay
             using var gray=new SolidBrush(subdued);
             using var format=new StringFormat{Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap};
             var keyParts=key.Split('·',2,StringSplitOptions.TrimEntries);
-            float start=showRemote?84:20;
+            float start=showRemote?78:20;
             bool drawn=DrawRemoteIcon(graphics,keyParts[0],new RectangleF(start,13,24,24),ink);
-            if(keyParts.Length>1) graphics.DrawString(drawn?keyParts[1]:key,detailFont,gray,new RectangleF(drawn?start+32:start,16,260,22),format);
-            else if(!drawn && key.Length>0) graphics.DrawString(key,detailFont,gray,new RectangleF(start,16,280,22),format);
-            graphics.DrawString(app,detailFont,gray,new RectangleF(start,101,280,26),format);
+            float headingX=drawn?start+32:start;
+            graphics.DrawString(keyParts[0],mainFont,white,new RectangleF(headingX,14,155,25),format);
+            if(keyParts.Length>1){float nameWidth=graphics.MeasureString(keyParts[0],mainFont).Width;graphics.DrawString("· "+keyParts[1],detailFont,gray,new RectangleF(Math.Min(headingX+nameWidth,245),17,90,20),format);}
+            graphics.DrawString(app,detailFont,gray,new RectangleF(start,hasAction?101:55,w-start-16,22),format);
             long now=Environment.TickCount64;
             while(trailItems.Count>0 && now-trailItems.Peek().when>6000)trailItems.Dequeue();
-            if(trail&&trailItems.Count>0){using var historyFont=new Font("Microsoft YaHei UI",10,FontStyle.Regular,GraphicsUnit.Pixel);graphics.DrawString(string.Join("  ›  ",trailItems.Select(t=>t.label)),historyFont,gray,new RectangleF(start,120,280,14),format);}
+            if(trail&&trailItems.Count>0){using var historyFont=new Font("Microsoft YaHei UI",10,FontStyle.Regular,GraphicsUnit.Pixel);graphics.DrawString(string.Join("  ›  ",trailItems.Select(t=>t.label)),historyFont,gray,new RectangleF(start,h-16,w-start-16,14),format);}
             if(trail){trailItems.Enqueue((key+" "+action,now));while(trailItems.Count>2)trailItems.Dequeue();}else trailItems.Clear();
             var chord=action.Split(" + ",StringSplitOptions.RemoveEmptyEntries);
             if(!showModifiers&&chord.Length>1)chord=chord.Where(t=>!IsModifier(t)).ToArray();
             float step=start;
-            float available=372-start;
-            float natural=chord.Sum(t=>Math.Max(38,graphics.MeasureString(t,mainFont).Width+20))+Math.Max(0,chord.Length-1)*6;
+            float available=w-start-16;
+            float natural=chord.Sum(t=>Math.Max(36,graphics.MeasureString(t,mainFont).Width+18))+Math.Max(0,chord.Length-1)*8;
             float shrink=Math.Min(1,available/Math.Max(1,natural));
             foreach(string token in chord){
-                float cap=Math.Max(1,Math.Max(38,graphics.MeasureString(token,mainFont).Width+20)*shrink);
+                float cap=Math.Max(1,Math.Max(36,graphics.MeasureString(token,mainFont).Width+18)*shrink);
                 using var tile=new GraphicsPath();
                 float radius=style==4?20:style is 3 or 5?Math.Min(rounding,3):Math.Clamp(rounding,0,14);
                 Round(tile,new RectangleF(step,48,cap,40),Math.Min(radius,cap/2));
@@ -163,7 +168,11 @@ internal sealed class ActivityOverlay
                 if(style==0||style==3||style==4){
                     using var shadow=new SolidBrush(dark?System.Drawing.Color.FromArgb(210,0,0,0):System.Drawing.Color.FromArgb(55,0,0,0));
                     if(shadowEnabled){var state=graphics.Save();graphics.TranslateTransform(0,style==3?5:3);graphics.FillPath(shadow,tile);graphics.Restore(state);}
-                    if(highContrast){using var fill=new SolidBrush(System.Drawing.Color.Black);using var outline=new Pen(ink,2);graphics.FillPath(fill,tile);graphics.DrawPath(outline,tile);}else graphics.FillPath(tokenFill,tile);
+                    if(highContrast){using var fill=new SolidBrush(System.Drawing.Color.Black);using var outline=new Pen(ink,2);graphics.FillPath(fill,tile);graphics.DrawPath(outline,tile);}else{
+                        using var gradient=new LinearGradientBrush(new RectangleF(step,48,cap,40),System.Drawing.Color.FromArgb(255,Math.Min(255,capTint.R+28),Math.Min(255,capTint.G+28),Math.Min(255,capTint.B+28)),capTint,90);
+                        graphics.FillPath(gradient,tile);
+                        using var edge=new Pen(System.Drawing.Color.FromArgb(60,255,255,255),1);graphics.DrawPath(edge,tile);
+                    }
                 } else if(style==1){
                     using var fill=new SolidBrush(dark?System.Drawing.Color.FromArgb(100,255,255,255):System.Drawing.Color.FromArgb(90,255,255,255));
                     graphics.FillPath(fill,tile);graphics.DrawPath(tokenPen,tile);
@@ -174,7 +183,7 @@ internal sealed class ActivityOverlay
                     using var fitFont=new Font(mainFont.FontFamily,Math.Max(8,mainFont.Size*shrink),mainFont.Style,GraphicsUnit.Pixel);
                     graphics.DrawString(token,fitFont,capBrush,new RectangleF(step+2,47,Math.Max(1,cap-4),40),format);
                 }
-                step+=cap+6*shrink;
+                step+=cap+8*shrink;
             }
         }
         Rect area=new();SystemParametersInfoW(0x0030,0,ref area,0);
@@ -183,23 +192,24 @@ internal sealed class ActivityOverlay
         int py=placement==3?area.top+margin:area.bottom-height-margin;
         origin=new Point(px,py);
         clock.Restart();
-        DrawFrame(animation==0?(byte)255:(byte)0,animation==2?16:0);
+        DrawFrame(animation==0||skipEntrance?(byte)255:(byte)0,animation==2&&!skipEntrance?16:0);
         SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,0x0001|0x0002|0x0010|0x0040);
         ShowWindow(hwnd,4);
+        visible=true;
         if(animation==0){hideTimer.Interval=TimeSpan.FromMilliseconds(durationMs);hideTimer.Start();}
         else {animationTimer.Interval=TimeSpan.FromMilliseconds(16);animationTimer.Start();}
     }
     private void Animate()
     {
         double ms=clock.Elapsed.TotalMilliseconds;
-        if(ms>=durationMs){animationTimer.Stop();ShowWindow(hwnd,0);frame?.Dispose();frame=null;return;}
+        if(ms>=durationMs){animationTimer.Stop();ShowWindow(hwnd,0);visible=false;frame?.Dispose();frame=null;return;}
         if(ms>=160&&ms<durationMs-180){
             DrawFrame(255,0);
             animationTimer.Interval=TimeSpan.FromMilliseconds(durationMs-ms-179);
             return;
         }
         animationTimer.Interval=TimeSpan.FromMilliseconds(16);
-        double t=Math.Min(1,ms/160);double ease=1-Math.Pow(1-t,3);
+        double t=Math.Min(1,ms/160);double ease=skipEntrance?1:1-Math.Pow(1-t,3);
         double fadeOut=Math.Min(1,(durationMs-ms)/180);
         byte alpha=(byte)(255*ease*fadeOut);
         int offset=animation==2?(int)(16*(1-ease)+12*(1-fadeOut)):0;

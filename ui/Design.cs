@@ -113,8 +113,13 @@ public sealed partial class MainWindow
             toggle.Toggled+=(_,_)=>{activitySettings[key]=toggle.IsOn;SaveActivitySettings();};
             return toggle;
         }
+        var enabled=Switch("显示按键提示","enabled",false);
+        var filter=new ComboBox{Width=152,ItemsSource=new[]{"全部按键","仅组合键","仅异常","仅已执行"},SelectedIndex=Opt("filter",0),IsEnabled=enabled.IsOn};
+        AutomationProperties.SetName(filter,"显示条件");
+        filter.SelectionChanged+=(_,_)=>{if(filter.SelectedIndex>=0){activitySettings["filter"]=filter.SelectedIndex;SaveActivitySettings();}};
+        enabled.Toggled+=(_,_)=>filter.IsEnabled=enabled.IsOn;
         DesignPage.Children.Add(new SettingsCard{Header="显示按键提示",HeaderIcon=Icon("\uE7F4",20),
-            Content=Switch("显示按键提示","enabled",false)});
+            Content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=16,Children={filter,enabled}}});
         SettingsExpander Section(string title,string glyph){
             var section=new SettingsExpander{Header=title,HeaderIcon=Icon(glyph,20)};
             DesignPage.Children.Add(section);
@@ -151,7 +156,6 @@ public sealed partial class MainWindow
         Choice(size,"修饰键颜色","modifier_tone",0,"系统强调色","蓝色","绿色","琥珀色");
         size.Items.Add(new SettingsCard{Header="高对比度",Content=Switch("高对比度","contrast",false)});
         var contents=Section("显示内容","\uE8FD");
-        Choice(contents,"显示条件","filter",0,"全部按键","仅组合键","仅异常","仅已执行");
         foreach(var (title,key) in new[]{("遥控器","remote"),("按键与手势","show_button"),("绑定动作","show_action"),("修饰键","modifiers"),("应用名称","show_app"),("最近两次按键","trail")})
             contents.Items.Add(new SettingsCard{Header=title,Content=Switch(title,key,key!="trail")});
     }

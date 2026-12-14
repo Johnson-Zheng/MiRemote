@@ -56,7 +56,7 @@ public sealed partial class MainWindow
         BuildActivityPage();
         activityRefreshTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         activityRefreshTimer.Tick+=(_,_)=>{activityRefreshTimer.Stop();if(ActivityPage.Visibility==Visibility.Visible)RefreshActivity();};
-        activityTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(180)};
+        activityTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(75)};
         activityTimer.Tick+=(_,_)=>PollActivity();
         activityTimer.Start();
     }
@@ -207,7 +207,7 @@ public sealed partial class MainWindow
         var app=Flag("show_app")?ProfileText(profile):"";
         var action=Flag("show_action")?ActionText(e):"";
         if(key==""&&app==""&&action=="")key="RC003";
-        if(ItemText(e,"result").Contains("未执行")&&action!="")action="预设  ·  "+action;
+        if(ItemText(e,"result").Contains("未执行")&&action!="")app=app==""?"预设 · 未执行":app+"  ·  未执行";
         activityOverlay??=new ActivityOverlay();
         activityOverlay.Show(key,app,action,selectedButton.x,selectedButton.y,selectedButton.size,Root.XamlRoot?.RasterizationScale??1,Math.Clamp(activitySettings["duration_ms"]?.GetValue<int>()??2000,800,8000),capStyle,Dark,Accent,
             Opt("scale",100),Opt("opacity",94),Opt("placement",0),systemColors.AnimationsEnabled?Opt("motion",2):0,

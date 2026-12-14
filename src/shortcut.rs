@@ -162,29 +162,34 @@ fn down(vk: u16) -> bool {
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
 }
 
-fn press(keys: &[u16]) -> Result<Vec<u16>, String> {
-    if keys.iter().any(|vk| down(*vk)) {
+fn press_with<D, S, W>(keys: &[u16], mut is_down: D, mut send_key: S, mut wait: W) -> Result<Vec<u16>, String>
+where
+    D: FnMut(u16) -> bool,
+    S: FnMut(u16, bool) -> Result<(), String>,
+    W: FnMut(Duration),
+{
+    if keys.iter().any(|vk| is_down(*vk)) {
         return Err("A shortcut key is already held; try again after releasing it".into());
     }
-    thread::sleep(Duration::from_millis(50));
+    wait(Duration::from_millis(50));
     let mut pressed = Vec::new();
     for &vk in keys {
-        if down(vk) {
-            for &sent in pressed.iter().rev() {
-                let _ = send(sent, true);
-            }
+        if is_down(vk) {
+            for &sent in pressed.iter().rev() { let _ = send_key(sent, true); }
             return Err("A shortcut key became held while starting".into());
         }
-        if let Err(e) = send(vk, false) {
-            for &sent in pressed.iter().rev() {
-                let _ = send(sent, true);
-            }
+        if let Err(e) = send_key(vk, false) {
+            for &sent in pressed.iter().rev() { let _ = send_key(sent, true); }
             return Err(e);
         }
         pressed.push(vk);
-        thread::sleep(Duration::from_millis(40));
+        wait(Duration::from_millis(40));
     }
     Ok(pressed)
+}
+
+fn press(keys: &[u16]) -> Result<Vec<u16>, String> {
+    press_with(keys, down, send, thread::sleep)
 }
 
 fn release(keys: &[u16]) {
@@ -208,11 +213,12 @@ pub struct Hold {
 impl Hold {
     pub fn start(hotkey: &str, mode: &str) -> Result<Self, String> {
         let (keys, mode) = parse(hotkey, mode)?;
-        if mode == Mode::Hold {
-            press(&keys)?;
+        let keys = if mode == Mode::Hold {
+            press(&keys)?
         } else {
             tap(&keys)?;
-        }
+            keys
+        };
         Ok(Self { keys, mode })
     }
 }
@@ -261,4 +267,32 @@ mod tests {
             assert_eq!(plain_a.Anonymous.ki.dwFlags, KEYBD_EVENT_FLAGS(0));
         }
     }
+    #[test]
+    fn refuses_held_physical_key_without_sending_releases() {
+        use std::cell::RefCell;
+        let events=RefCell::new(Vec::new());
+        let result=press_with(&[0xa2,0xa4], |vk|vk==0xa4, |vk,up|{events.borrow_mut().push((vk,up));Ok(())}, |_|{});
+        assert!(result.is_err());
+        assert!(events.borrow().is_empty());
+    }
+
+    #[test]
+    fn only_releases_own_key_if_other_key_becomes_held() {
+        use std::cell::{Cell,RefCell};
+        let events=RefCell::new(Vec::new());let checks=Cell::new(0);
+        let result=press_with(&[0xa2,0xa4], |vk|{let n=checks.get();checks.set(n+1);vk==0xa4 && n>=3}, |vk,up|{events.borrow_mut().push((vk,up));Ok(())}, |_|{});
+        assert!(result.is_err());
+        assert_eq!(*events.borrow(),vec![(0xa2,false),(0xa2,true)]);
+    }
+
+    #[test]
+    fn matches_wetype_pacing_without_touching_f5() {
+        use std::cell::RefCell;
+        let events=RefCell::new(Vec::new());let delays=RefCell::new(Vec::new());
+        let result=press_with(&[0xa2,0xa4], |_|false, |vk,up|{events.borrow_mut().push((vk,up));Ok(())}, |d|delays.borrow_mut().push(d.as_millis()));
+        assert_eq!(result.unwrap(),[0xa2,0xa4]);
+        assert_eq!(*events.borrow(),vec![(0xa2,false),(0xa4,false)]);
+        assert_eq!(*delays.borrow(),vec![50,40,40]);
+    }
+
 }

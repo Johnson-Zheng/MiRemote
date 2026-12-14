@@ -258,11 +258,22 @@ unsafe extern "system" fn wndproc(w: Window, m: u32, wp: usize, lp: isize) -> is
             ) != u32::MAX
             {
                 let header = std::ptr::read_unaligned(bytes.as_ptr().cast::<Header>());
-                if !header.device.is_null()
-                    && device_path(header.device).is_some_and(|p| matches_device(&p))
-                {
-                    let all = std::slice::from_raw_parts(bytes.as_ptr().cast::<u8>(), n as usize);
-                    let body = &all[h as usize..];
+                let remote = !header.device.is_null()
+                    && device_path(header.device).is_some_and(|p| matches_device(&p));
+                let all = std::slice::from_raw_parts(bytes.as_ptr().cast::<u8>(), n as usize);
+                let body = &all[h as usize..];
+                if !header.device.is_null() && header.kind == 1 && body.len() >= 16 && u16_at(body, 6) == 0x74 {
+                    let down = u16_at(body, 2) & 1 == 0;
+                    if remote {
+                        REMOTE_F5.set(down);
+                    } else {
+                        OTHER_F5.with_borrow_mut(|held| {
+                            if down { held.insert(header.device as usize); }
+                            else { held.remove(&(header.device as usize)); }
+                        });
+                    }
+                }
+                if remote {
                     if header.kind == 1 && body.len() >= 16 {
                         let scan = u16_at(body, 0);
                         let flags = u16_at(body, 2);
@@ -759,6 +770,11 @@ fn execute(dir: &Path, b: &str, a: &Value, context: usize, detected: bool) -> St
         )
     }
 }
+thread_local! {
+    // Only track F5, so a physical keyboard holding it never gets a synthetic release.
+    static OTHER_F5: RefCell<HashSet<usize>> = RefCell::new(HashSet::new());
+    static REMOTE_F5: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 struct F5Guard {
     hwnd: Window,
     registered: bool,
@@ -780,6 +796,18 @@ impl F5Guard {
         if unsafe { RegisterHotKey(self.hwnd, 0x4d52, 0x4000, 0x74) } != 0 {
             self.registered = true;
             self.started = Some(Instant::now());
+            // WeType ignores the modifier chord while the remote's F5 is down.
+            if REMOTE_F5.get() && OTHER_F5.with_borrow(HashSet::is_empty) {
+                let release = Input {
+                    kind: 1,
+                    data: InputData {
+                        keyboard: KeyboardInput { vk: 0x74, scan: 0x3f, flags: 2, time: 0, extra: 0 },
+                    },
+                };
+                if unsafe { SendInput(1, &release, size_of::<Input>() as i32) } == 1 {
+                    return "已释放遥控器 F5 并限时抑制连发".into();
+                }
+            }
             "F5限时抑制已启用，首个按键可能已送达".into()
         } else {
             "F5抑制注册失败，保留系统原生行为".into()

@@ -8,10 +8,10 @@ Bluetooth voice input and per-app key mapping for the Xiaomi RC003 on Windows.
 
 [![Stars](https://img.shields.io/github/stars/Johnson-Zheng/MiRemote?style=flat&color=3478f6)](https://github.com/Johnson-Zheng/MiRemote/stargazers)
 ![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)
-![Rust and WinUI](https://img.shields.io/badge/Rust_%2B_WinUI_3-2.3.0-2b3445)
+![Rust and WinUI](https://img.shields.io/badge/Rust_%2B_WinUI_3-2.3.1-2b3445)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-23835a)](LICENSE.md)
 
-[从源码构建](#从源码构建) · [首次连接](#首次连接) · [语音输入](#语音输入) · [按键映射](#按键映射) · [排查问题](#排查问题) · [来源与许可](#来源与许可)
+[下载最新版](https://github.com/Johnson-Zheng/MiRemote/releases/latest) · [从源码构建](#从源码构建) · [首次连接](#首次连接) · [语音输入](#语音输入) · [按键映射](#按键映射) · [排查问题](#排查问题) · [来源与许可](#来源与许可)
 
 </div>
 
@@ -20,6 +20,16 @@ Bluetooth voice input and per-app key mapping for the Xiaomi RC003 on Windows.
 打开文档，按住麦克风键说话。切到浏览器，用方向键翻页、切换标签。需要调整某个键时，直接点击遥控器示意图，在右侧选择动作。
 
 MiRemote 使用 Rust 处理蓝牙、音频和按键，使用 WinUI 3 提供中文设置界面。语音转写由你选用的输入法或听写工具完成。项目面向 **RC003**，其他外观相似的遥控器未验证。
+
+## 安装与更新
+
+在 [GitHub Releases](https://github.com/Johnson-Zheng/MiRemote/releases/latest) 选择 Windows x64 版本。MSI 和 ZIP 均包含 .NET 与 Windows App SDK 运行时。安装前先从托盘退出旧版。
+
+- **MSI**　为当前用户安装到 `%LOCALAPPDATA%\Programs\MiRemote`，从开始菜单打开 MiRemote。再次安装更高版本可升级程序。卸载时保留个人配置。
+- **ZIP**　完整解压到新目录后运行 `MiRemote.exe`。设置与安装版共用，避免同时启动。
+- **校验**　用 `Get-FileHash .\MiRemote-2.3.1-win-x64.msi` 对照同一 Release 的 `SHA256SUMS.txt`。版本号请替换为下载的版本。安装包未做代码签名。
+
+安装包不会替你安装或删除声卡驱动，也不会改变 Windows 默认录音设备。
 
 ## 先选你的用途
 
@@ -33,7 +43,7 @@ MiRemote 使用 Rust 处理蓝牙、音频和按键，使用 WinUI 3 提供中�
 
 ## 从源码构建
 
-当前仓库提供源码。请在 Windows x64 上构建，保留完整的 `dist` 目录。
+请在 Windows x64 上构建，保留完整的 `dist` 目录。
 
 | 组件 | 用途 |
 | --- | --- |
@@ -108,9 +118,18 @@ RC003 麦克风 → 蓝牙 ATVV → Rust 解码 → WASAPI
 | --- | --- |
 | 位置与动画 | 四种位置、无动画 / 淡入淡出 / 上浮回落、停留 1–8 秒 |
 | 尺寸与配色 | 缩放 75%–150%、不透明度 35%–100%、边框、圆角、阴影、修饰键颜色、高对比度 |
-| 显示内容 | 按键与手势、动作、应用、遥控器、修饰键和近期按键，也可以只看组合键或异常 |
+| 显示内容 | 按键与手势、动作、应用、遥控器、修饰键和近期按键 |
+
+如果只看到部分按键提示，在「显示按键提示」旁选「全部按键」。此设置只影响已收到的事件。
 
 「使用统计」按今天、近 7 天、近 30 天或全部记录查看使用趋势及常用键。测试与预览从使用次数中排除。快捷键发送失败、启动应用失败等会显示为异常，映射关闭等主动跳过的动作单独统计。执行结果只反映本程序收到的返回值。
+
+## 本地覆盖
+
+个人设置与源码分开，升级后继续使用。修改文件前从托盘退出，重新启动后生效。
+
+- **遥控器图片**　将自用的 800 × 800 PNG 放在 `%LOCALAPPDATA%\MiRemote2\Overrides\RC003.png`。位置与 [示意图](ui/RC003.svg) 对齐，遥控器位于画布中间约 148 × 574 像素区域。设备总览、按键配置和浮层自动使用同一张图。移走该文件即可恢复内置图。
+- **个人方案**　在「方案外观」中点另存按钮，将按键和应用场景保存到本机。已保存的个人方案、浮层偏好和语音配置优先于内置示例。升级无需将私人数据复制进仓库。
 
 ## 数据与退出
 
@@ -155,6 +174,12 @@ cargo test --workspace --locked
 ```
 
 硬件验收请另行检查配对与重连、实体按键、麦克风电平、快捷键释放和输入法出字。反馈问题时附上 Windows 版本、遥控器型号、复现步骤和脱敏后的异常行即可。
+
+## 自动构建与发布
+
+[Windows 构建工作流](.github/workflows/windows.yml) 在提交到 main、向 main 提交 PR 或手动运行时执行测试、生成 MSI 与 ZIP，并提取 MSI 核对关键文件。在 Actions 中可下载保留 14 天的构建产物。推送形如 `v2.3.1` 的版本标签后，工作流校验版本与 SHA-256，随后创建公开 Release。仅标签发布任务有写权限。
+
+本地打包用 PowerShell 7 执行 `./packaging/package.ps1`。脚本通过 .NET 工具清单还原 WiX，输出到 `artifacts/v版本号/`。发布前同步更新 Cargo.toml、Cargo.lock、MiRemote.csproj 和 app.manifest。打包时会检查预设与示意图是否和当前提交一致。
 
 ## 来源与许可
 

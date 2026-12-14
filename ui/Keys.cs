@@ -49,7 +49,7 @@ public sealed partial class MainWindow
     };
     private void InitKeys()
     {
-        BoardImage.Source=Remote.Source=new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory,"RC003.png")));
+        BoardImage.Source=Remote.Source=new BitmapImage(new Uri(RemoteArtwork));
         BuildScenes();
         for(int i=0;i<layout.Length;i++){
             var key=layout[i];

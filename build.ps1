@@ -1,3 +1,4 @@
+param([string]$OutputPath = "$PSScriptRoot\dist", [switch]$Standalone)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 
@@ -6,8 +7,9 @@ if ($LASTEXITCODE) { throw 'Rust tests failed' }
 cargo build --release --locked
 if ($LASTEXITCODE) { throw 'Rust build failed' }
 
-$dist = Join-Path $PSScriptRoot 'dist'
-dotnet publish .\ui\MiRemote.csproj -c Release -o $dist --self-contained false -p:DebugType=None
+$dist = [System.IO.Path]::GetFullPath($OutputPath)
+$bundle = $Standalone.IsPresent.ToString().ToLowerInvariant()
+dotnet publish .\ui\MiRemote.csproj -c Release -o $dist -r win-x64 --self-contained $bundle "-p:WindowsAppSDKSelfContained=$bundle" -p:DebugType=None
 if ($LASTEXITCODE) { throw 'WinUI build failed' }
 
 $compiled = Join-Path $PSScriptRoot 'ui\bin\Release\net8.0-windows10.0.26100.0\win-x64'

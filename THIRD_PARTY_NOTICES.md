@@ -1,8 +1,8 @@
 # 来源、改动与授权
 
-MiRemote 2.3.0 · 2026-12-14 · Windows x64
+MiRemote 2.3.1 · 2026-12-14 · Windows x64
 
-本仓库的程序沿用 [GNU GPL v3.0 only](LICENSE.md)。项目以 RC003 Windows 客户端为基础，保留协议与旧配置兼容性。此版本用 Rust 重写蓝牙通信、解码、WASAPI 输出、按键处理与托盘，用 C# 和 WinUI 3 重写设置界面，并增加自检、按键可视化和本地统计。公开版使用通用预设及自行绘制的遥控器示意图。
+本仓库的程序沿用 [GNU GPL v3.0 only](LICENSE.md)。项目以 RC003 Windows 客户端为基础，保留协议与旧配置兼容性。此版本用 Rust 重写蓝牙通信、解码、WASAPI 输出、按键处理与托盘，用 C# 和 WinUI 3 重写设置界面，并增加自检、按键可视化和本地统计。公开版使用通用预设及自行绘制的遥控器示意图。2.3.1 支持本地图片、改进语音诊断和浮层，新增 MSI 及 ZIP 发布流程。
 
 ## 上游与协议
 
@@ -20,6 +20,7 @@ MiRemote 2.3.0 · 2026-12-14 · Windows x64
 
 - Rust 直接依赖 [windows-rs](https://github.com/microsoft/windows-rs)、[Serde](https://github.com/serde-rs/serde) 和 [serde_json](https://github.com/serde-rs/json)。精确版本和校验值见 [Cargo.lock](Cargo.lock)。
 - UI 使用 [Windows App SDK / WinUI](https://github.com/microsoft/WindowsAppSDK)、[Windows Community Toolkit](https://github.com/CommunityToolkit/Windows) 的 SettingsControls 和 [.NET System.Drawing.Common](https://www.nuget.org/packages/System.Drawing.Common/)。版本见 [MiRemote.csproj](ui/MiRemote.csproj)，各自的许可随 NuGet 包提供。
+- 安装包由 [WiX Toolset](https://github.com/wixtoolset/wix) 构建。独立发行包包含 .NET 和 Windows App SDK 运行时，随包许可见 Licenses 目录。
 - [VB-CABLE](https://vb-audio.com/Cable/) 和 [微信输入法](https://z.weixin.qq.com/) 可单独安装，各自遵循厂商条款。仓库不分发驱动、输入法或安装程序。
 - README 徽章由 [Shields.io](https://shields.io/) 提供，趋势图由 [Star History](https://www.star-history.com/) 提供。这些请求发生在查看文档时。
 - Xiaomi、小米及其他商标归其各自所有者。MiRemote 为独立社区项目，与厂商无隶属关系。

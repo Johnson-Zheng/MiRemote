@@ -78,11 +78,32 @@ fn status(state: &str, info: &str) {
     }
 }
 
+#[derive(Default)]
+struct AudioStats {
+    notifications: u64,
+    written_samples: u64,
+    peak: u16,
+}
+
+impl AudioStats {
+    fn written(&mut self, samples: &[i16]) {
+        self.written_samples = self.written_samples.saturating_add(samples.len() as u64);
+        self.peak = self.peak.max(samples.iter().map(|sample| sample.unsigned_abs()).max().unwrap_or(0));
+    }
+}
+
 struct Speech {
     output: Output,
     _hold: Option<Hold>,
     decoder: Decoder,
     last: Instant,
+    stats: AudioStats,
+}
+
+impl Drop for Speech {
+    fn drop(&mut self) {
+        log_event("音频", &format!("会话统计：收到音频通知 {} 次，成功写入 {} 个样本，峰值 {}", self.stats.notifications, self.stats.written_samples, self.stats.peak));
+    }
 }
 impl Speech {
     fn start(frame: usize) -> Result<Self, String> {
@@ -103,6 +124,7 @@ impl Speech {
             _hold: hold,
             decoder: Decoder::new(cfg.gain as f32, frame),
             last: Instant::now(),
+            stats: AudioStats::default(),
         })
     }
 }
@@ -149,12 +171,14 @@ fn session(stop: Arc<AtomicBool>) -> (bool, String) {
             }
             Ok(Event::Data(bytes)) => {
                 if let Some(s) = &mut speech {
+                    s.stats.notifications = s.stats.notifications.saturating_add(1);
                     let pcm = s.decoder.decode(&bytes);
                     if s.output.write(&pcm).is_err() {
                         speech.take();
                         log_event("音频", "输出设备写入失败");
                         status("warning", "音频输出中断，请检查所选设备")
                     } else {
+                        s.stats.written(&pcm);
                         s.last = Instant::now()
                     }
                 }
@@ -291,5 +315,28 @@ fn main() {
     if let Err(e) = run() {
         log_event("程序", "主进程启动失败");
         status("failed", &e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod audio_stats_tests {
+    use super::AudioStats;
+
+    #[test]
+    fn tracks_written_samples_and_peak_without_storing_audio() {
+        let mut stats = AudioStats::default();
+        stats.written(&[]);
+        stats.written(&[0, -17, 42]);
+        stats.written(&[i16::MIN, 5]);
+        assert_eq!(stats.written_samples, 5);
+        assert_eq!(stats.peak, 32768);
+    }
+
+    #[test]
+    fn counts_saturate() {
+        let mut stats = AudioStats { written_samples: u64::MAX, ..Default::default() };
+        stats.written(&[1]);
+        assert_eq!(stats.written_samples, u64::MAX);
+        assert_eq!(stats.peak, 1);
     }
 }

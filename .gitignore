@@ -12,3 +12,4 @@
 .env.*
 /ui/Presets/personal.json
 /preview-*/
+/artifacts/

@@ -1,0 +1,75 @@
+name: Windows build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Test, build and package Windows x64
+        shell: pwsh
+        run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            ./packaging/package.ps1 -Tag $env:GITHUB_REF_NAME
+          } else {
+            ./packaging/package.ps1
+          }
+      - name: Check installer payload
+        shell: pwsh
+        run: |
+          $msi = Get-Item artifacts/v*/*.msi
+          $target = Join-Path $env:RUNNER_TEMP 'extracted'
+          $process = Start-Process msiexec.exe -ArgumentList "/a `"$($msi.FullName)`" /qn TARGETDIR=`"$target`"" -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "MSI extraction failed with $($process.ExitCode)" }
+          $app = (Get-ChildItem $target -Recurse -File -Filter MiRemote.exe).DirectoryName
+          foreach ($file in 'MiRemote.exe','MiRemoteCore.exe','MainWindow.xbf','MiRemote.pri','Presets/base.json','RC003.png') {
+            if (!(Test-Path (Join-Path $app $file))) { throw "MSI missing $file" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiRemote-win-x64
+          path: artifacts/v*/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MiRemote-win-x64
+          path: packages
+      - name: Publish verified binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "packages/$GITHUB_REF_NAME"
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "MiRemote $GITHUB_REF_NAME · Windows x64" --generate-notes \
+            --notes "Windows x64 · 下载 MSI 安装，或完整解压 ZIP 运行 MiRemote.exe。个人配置保留在本机。安装前请从托盘退出旧版本。" \
+            *.msi *.zip SHA256SUMS.txt

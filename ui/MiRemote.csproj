@@ -13,14 +13,14 @@
     <RootNamespace>MiRemote</RootNamespace>
     <AssemblyName>MiRemote</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.3.0</Version>
+    <Version>2.3.1</Version>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208"/>
     <PackageReference Include="System.Drawing.Common" Version="8.0.21"/>
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2"/>
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2"/>
-    <Content Include="RC003.png;Icon-LICENSE.txt;Presets\*.json" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="RC003.png;Icon-LICENSE.txt;Presets\app_profiles.json;Presets\base.json;Presets\navigation.json" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="MiRemote.ico" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always"/>
   </ItemGroup>
 </Project>

@@ -21,6 +21,19 @@ public sealed partial class MainWindow : Window
 {
     private static readonly string Local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     private static readonly string Folder=Path.Combine(Local,"MiRemote2");
+    internal static readonly string RemoteArtwork=ResolveArtwork();
+    private static string ResolveArtwork(){
+        var local=Path.Combine(Folder,"Overrides","RC003.png");
+        if(File.Exists(local)){
+            try{
+                using var image=System.Drawing.Image.FromFile(local);
+                if(image.Width==800&&image.Height==800)return local;
+            }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or OutOfMemoryException or ArgumentException){
+                // GDI+ reports a malformed image as OutOfMemoryException.
+            }
+        }
+        return Path.Combine(AppContext.BaseDirectory,"RC003.png");
+    }
     private static readonly string Old=Path.Combine(Local,"RemoteMic","RC003");
     private static readonly string Presets=Path.Combine(AppContext.BaseDirectory,"Presets");
     private static readonly string Core=Path.Combine(AppContext.BaseDirectory,"MiRemoteCore.exe");

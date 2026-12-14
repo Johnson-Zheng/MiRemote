@@ -1,0 +1,26 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="MiRemote" Manufacturer="MiRemote" Version="$(var.Version)"
+           UpgradeCode="{5E111A4B-5F4B-468B-B9B6-1964E6978C12}" Scope="perUser" InstallerVersion="500" Language="1033">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of MiRemote is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="mszip" />
+    <Icon Id="MiRemote.ico" SourceFile="$(var.Payload)\MiRemote.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="MiRemote.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Johnson-Zheng/MiRemote"/>
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="MiRemote"/>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="MenuLink" Guid="{1AA090ED-1F3D-49B1-A1C8-81F975FA72EE}">
+        <Shortcut Id="MenuShortcut" Name="MiRemote" Target="[INSTALLFOLDER]MiRemote.exe" WorkingDirectory="INSTALLFOLDER" Icon="MiRemote.ico"/>
+        <RegistryValue Root="HKCU" Key="Software\MiRemote\Installer" Name="Shortcut" Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Main" Title="MiRemote" Level="1">
+      <ComponentRef Id="MenuLink" />
+      <Files Include="$(var.Payload)\**" Directory="INSTALLFOLDER" />
+    </Feature>
+  </Package>
+</Wix>
