@@ -129,7 +129,7 @@ public sealed partial class MainWindow : Window
                 AppWindow.Hide();
             }
         };
-        Closed+=(_,_)=>{timer.Stop();bringBack.Dispose();systemColors.ColorValuesChanged-=ThemeChanged;};
+        Closed+=(_,_)=>{activityTimer?.Stop();activityOverlay?.Close();timer.Stop();bringBack.Dispose();systemColors.ColorValuesChanged-=ThemeChanged;};
     }
 
     private readonly EventWaitHandle bringBack=new(false,EventResetMode.AutoReset,@"Local\MiRemote2_Show");

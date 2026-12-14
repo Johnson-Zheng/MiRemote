@@ -8,7 +8,7 @@ Bluetooth voice input and per-app key mapping for the Xiaomi RC003 on Windows.
 
 [![Stars](https://img.shields.io/github/stars/Johnson-Zheng/MiRemote?style=flat&color=3478f6)](https://github.com/Johnson-Zheng/MiRemote/stargazers)
 ![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)
-![Rust and WinUI](https://img.shields.io/badge/Rust_%2B_WinUI_3-2.3.1-2b3445)
+![Rust and WinUI](https://img.shields.io/badge/Rust_%2B_WinUI_3-2.3.2-2b3445)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-23835a)](LICENSE.md)
 
 [下载最新版](https://github.com/Johnson-Zheng/MiRemote/releases/latest) · [从源码构建](#从源码构建) · [首次连接](#首次连接) · [语音输入](#语音输入) · [按键映射](#按键映射) · [排查问题](#排查问题) · [来源与许可](#来源与许可)
@@ -27,7 +27,7 @@ MiRemote 使用 Rust 处理蓝牙、音频和按键，使用 WinUI 3 提供中�
 
 - **MSI**　为当前用户安装到 `%LOCALAPPDATA%\Programs\MiRemote`，从开始菜单打开 MiRemote。再次安装更高版本可升级程序。卸载时保留个人配置。
 - **ZIP**　完整解压到新目录后运行 `MiRemote.exe`。设置与安装版共用，避免同时启动。
-- **校验**　用 `Get-FileHash .\MiRemote-2.3.1-win-x64.msi` 对照同一 Release 的 `SHA256SUMS.txt`。版本号请替换为下载的版本。安装包未做代码签名。
+- **校验**　用 `Get-FileHash .\MiRemote-2.3.2-win-x64.msi` 对照同一 Release 的 `SHA256SUMS.txt`。版本号请替换为下载的版本。安装包未做代码签名。
 
 安装包不会替你安装或删除声卡驱动，也不会改变 Windows 默认录音设备。
 
@@ -107,12 +107,13 @@ RC003 麦克风 → 蓝牙 ATVV → Rust 解码 → WASAPI
 - **方案切换**　在「方案外观」另存或切换按键及应用配置。切换前保留上一份快照。语音、映射总开关和浮层偏好独立保存。
 - **触发时机**　双击窗口为 300 ms，长按阈值为 550 ms。配置双击后，单击可能需要等待判定。
 - **输入限制**　Windows 可能同时处理原生操作。应用没有安装键盘隔离驱动，系统未上报的实体键也无法通过映射补回。可选的麦克风防连发会临时占用键盘 F5，最长 12 秒。
+- **返回、音量加减**　部分 RC003 在 Windows 标准键盘驱动下只上报 10 个键。请在按键检测中依次按左右键和这三个键。若只有方向键计数增加，调整弹窗筛选或映射无法恢复缺失的硬件事件。已通过兼容设备驱动转换为 F13、F14、F15 的音量加、音量减和返回可被识别。应用只接收目标遥控器的输入，不安装过滤驱动。
 
 ## 屏幕提示与统计
 
 ![浅色模式的方案外观页，展示六种键帽和三个可展开的提示设置组](docs/appearance.png)
 
-「方案外观」提供立体、描边、极简、复古、胶囊和终端六种键帽。点「预览」可以查看遥控器高亮和组合键示例，不会向前台程序发送按键。
+「方案外观」提供立体、描边、极简、复古、胶囊和终端六种键帽。弹窗使用 WinUI 桌面亚克力，支持浅色和深色，系统关闭透明效果或使用高对比模式时采用实色背景。连续按键会原位更新。点「预览」可以查看遥控器高亮和组合键示例，不会向前台程序发送按键。
 
 | 分组 | 可调项目 |
 | --- | --- |
@@ -177,7 +178,7 @@ cargo test --workspace --locked
 
 ## 自动构建与发布
 
-[Windows 构建工作流](.github/workflows/windows.yml) 在提交到 main、向 main 提交 PR 或手动运行时执行测试、生成 MSI 与 ZIP，并提取 MSI 核对关键文件。在 Actions 中可下载保留 14 天的构建产物。推送形如 `v2.3.1` 的版本标签后，工作流校验版本与 SHA-256，随后创建公开 Release。仅标签发布任务有写权限。
+[Windows 构建工作流](.github/workflows/windows.yml) 在提交到 main、向 main 提交 PR 或手动运行时执行测试、生成 MSI 与 ZIP，并提取 MSI 核对关键文件。在 Actions 中可下载保留 14 天的构建产物。推送形如 `v2.3.2` 的版本标签后，工作流校验版本与 SHA-256，随后创建公开 Release。仅标签发布任务有写权限。
 
 本地打包用 PowerShell 7 执行 `./packaging/package.ps1`。脚本通过 .NET 工具清单还原 WiX，输出到 `artifacts/v版本号/`。发布前同步更新 Cargo.toml、Cargo.lock、MiRemote.csproj 和 app.manifest。打包时会检查预设与示意图是否和当前提交一致。
 

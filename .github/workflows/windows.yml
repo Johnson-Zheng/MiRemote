@@ -67,9 +67,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd "packages/$GITHUB_REF_NAME"
+          cd packages
+          if [ -d "$GITHUB_REF_NAME" ]; then cd "$GITHUB_REF_NAME"; fi
           sha256sum -c SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "MiRemote $GITHUB_REF_NAME · Windows x64" --generate-notes \
-            --notes "Windows x64 · 下载 MSI 安装，或完整解压 ZIP 运行 MiRemote.exe。个人配置保留在本机。安装前请从托盘退出旧版本。" \
+            --notes "Windows x64 · 下载 MSI 安装，或完整解压 ZIP 运行 MiRemote.exe。个人配置保留在本机。安装前请从托盘退出旧版本。安装包未签名。部分 RC003 在 Windows 下仅上报 10 个键，返回和音量加减需要兼容的输入来源，本包不含键盘驱动。" \
             *.msi *.zip SHA256SUMS.txt

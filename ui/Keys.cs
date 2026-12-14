@@ -204,7 +204,9 @@ public sealed partial class MainWindow
         MicLink.Visibility=!testing&&SelectedId=="mic"?Visibility.Visible:Visibility.Collapsed;
         MicStatus.Text=voiceSummary;
         if(testing)return;
-        KeyStatus.Text=!remap?"映射已关闭，仅保存配置":scene!=0&&!auto?"自动切换已关闭":"";
+        bool limited=SelectedId is "back" or "volume_up" or "volume_down";
+        bool seenKey=activityItems.Any(e=>ItemText(e,"button")==SelectedId);
+        KeyStatus.Text=limited&&!seenKey?"此键可能未上报，请先检测":!remap?"映射已关闭，仅保存配置":scene!=0&&!auto?"自动切换已关闭":"";
         var current=Binding(SelectedMap,SelectedId,gesture);
         var effective=current??Binding(bindings,SelectedId,gesture);
         CurrentAction.Content=ActionGraphic(effective);
@@ -311,7 +313,8 @@ public sealed partial class MainWindow
         testing=false;
         Write("detect.json",new JsonObject{["until"]=0});
         ShowKey();
-        KeyStatus.Text=$"本次已识别 {counts.Count(n=>n>0)} / 13 个按键";
+        bool missing=layout.Where((k,i)=>counts[i]==0).Select(k=>k.id).ToHashSet().SetEquals(new[]{"back","volume_up","volume_down"});
+        KeyStatus.Text=missing?"识别 10 / 13 · 返回和音量键未上报":$"本次已识别 {counts.Count(n=>n>0)} / 13 个按键";
     }
     private void ShowLastKey(){
         TestButton.IsEnabled=running;

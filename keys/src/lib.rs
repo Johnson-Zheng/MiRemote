@@ -159,7 +159,16 @@ extern "system" {
     ) -> i32;
     fn CloseHandle(handle: Handle) -> i32;
 }
-thread_local! { static EDGES:RefCell<Vec<(String,bool)>>=const { RefCell::new(Vec::new()) }; static HID:RefCell<HashMap<usize,HashSet<u16>>>=RefCell::new(HashMap::new()); }
+struct Button {
+    name: &'static str,
+    translated: bool,
+}
+impl From<&'static str> for Button {
+    fn from(name: &'static str) -> Self {
+        Self { name, translated: false }
+    }
+}
+thread_local! { static EDGES:RefCell<Vec<(Button,bool)>>=const { RefCell::new(Vec::new()) }; static HID:RefCell<HashMap<usize,HashSet<u16>>>=RefCell::new(HashMap::new()); }
 fn token_present(path: &str, token: &str) -> bool {
     path.match_indices(token).any(|(at, _)| {
         let end = at + token.len();
@@ -175,6 +184,16 @@ fn matches_device(path: &str) -> bool {
             && token_present(&path, "pid&32b8"))
 }
 
+fn keyboard_button(v: u16, scan: u16) -> Option<Button> {
+    // Only called for the matched RC003. RemoteMapper emits F13–F20 instead of native keys.
+    const TRANSLATED: [&str; 8] = [
+        "volume_up", "volume_down", "back", "home", "menu", "tv", "power", "mic",
+    ];
+    if (0x7c..=0x83).contains(&v) {
+        return Some(Button { name: TRANSLATED[(v - 0x7c) as usize], translated: true });
+    }
+    button_vk(v, scan).map(Button::from)
+}
 fn button_vk(v: u16, scan: u16) -> Option<&'static str> {
     match v {
         0x74 => Some("mic"),
@@ -278,8 +297,8 @@ unsafe extern "system" fn wndproc(w: Window, m: u32, wp: usize, lp: isize) -> is
                         let scan = u16_at(body, 0);
                         let flags = u16_at(body, 2);
                         let vk = u16_at(body, 6);
-                        if let Some(b) = button_vk(vk, scan) {
-                            EDGES.with(|q| q.borrow_mut().push((b.into(), flags & 1 == 0)));
+                        if let Some(b) = keyboard_button(vk, scan) {
+                            EDGES.with(|q| q.borrow_mut().push((b, flags & 1 == 0)));
                         }
                     }
                     if header.kind == 2 && body.len() >= 8 {
@@ -657,8 +676,8 @@ fn executable(kind: &str) -> Option<String> {
             .map(|p| p.to_string_lossy().into_owned())
     })
 }
-fn execute(dir: &Path, b: &str, a: &Value, context: usize, detected: bool) -> String {
-    if detected || is_detection(dir) {
+fn execute(dir: &Path, b: &str, a: &Value, context: usize, translated: bool) -> String {
+    if is_detection(dir) {
         return "检测模式，未执行映射".into();
     }
     if b == "mic" {
@@ -675,7 +694,7 @@ fn execute(dir: &Path, b: &str, a: &Value, context: usize, detected: bool) -> St
     if kind == "disabled" {
         return "未配置动作".into();
     }
-    if native(b, kind) {
+    if !translated && native(b, kind) {
         return "使用系统原生按键".into();
     }
     if context == 0 || unsafe { GetForegroundWindow() } as usize != context {
@@ -881,6 +900,7 @@ impl Detector {
     }
 }
 struct Press {
+    translated: bool,
     started: Instant,
     released: Option<Instant>,
     long_done: bool,
@@ -950,7 +970,7 @@ fn fire(dir: &Path, b: &str, gesture: &str, p: &Press) {
     let mut result = if p.detected || is_detection(dir) {
         "检测模式，未执行映射".to_string()
     } else if b == "mic" {
-        "语音由蓝牙处理，系统可能接收 F5".to_string()
+        if p.translated { "语音由蓝牙处理" } else { "语音由蓝牙处理，系统可能接收 F5" }.to_string()
     } else if !p
         .settings
         .get("remap")
@@ -961,7 +981,7 @@ fn fire(dir: &Path, b: &str, gesture: &str, p: &Press) {
     } else if p.cancelled || changed(dir, p) {
         "设置已变化，未执行".to_string()
     } else {
-        execute(dir, b, action, p.hwnd, false)
+        execute(dir, b, action, p.hwnd, p.translated)
     };
     if !p.guard_status.is_empty() {
         result.push('；');
@@ -1001,9 +1021,10 @@ fn edge(
     detector: &mut Detector,
     guard: &mut F5Guard,
     dir: &Path,
-    b: String,
+    button: Button,
     down: bool,
 ) {
+    let b = button.name.to_owned();
     let Some(detected) = detector.update(dir, &b, down) else {
         return;
     };
@@ -1011,7 +1032,7 @@ fn edge(
         guard.release();
     }
     if down {
-        let guard_status = if b == "mic" {
+        let guard_status = if b == "mic" && !button.translated {
             guard.press(dir, detected)
         } else {
             String::new()
@@ -1063,6 +1084,7 @@ fn edge(
         let long = action(&base, p, &b, "long_press");
         let immediate = !detected && (b == "mic" || (!configured(&double) && !configured(&long)));
         let state = Press {
+            translated: button.translated,
             started: Instant::now(),
             released: None,
             long_done: false,
@@ -1507,6 +1529,29 @@ mod tests {
             Some(Instant::now() - Duration::from_millis(301));
         timers(&mut states, &dir);
         assert_eq!(rows(&dir)[1]["gesture"], "single_click");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn translated_remote_keys_reach_activity_without_sending_input() {
+        let dir = scratch("translated");
+        let mut d = Detector::default();
+        let mut g = F5Guard { hwnd: std::ptr::null_mut(), registered: false, started: None };
+        let mut states = HashMap::new();
+        for (vk, name) in [(0x7c, "volume_up"), (0x7d, "volume_down"), (0x7e, "back")] {
+            for down in [true, true, false] {
+                let button = keyboard_button(vk, 0).unwrap();
+                assert!(button.translated);
+                assert_eq!(button.name, name);
+                edge(&mut states, &mut d, &mut g, &dir, button, down);
+            }
+        }
+        let events = rows(&dir);
+        assert_eq!(events.len(), 3);
+        assert_eq!(events[0]["action"]["kind"], "system_volume_up");
+        assert_eq!(events[1]["action"]["kind"], "system_volume_down");
+        assert_eq!(events[2]["action"]["kind"], "delete_backward");
+        assert!(!keyboard_button(0xaf, 0).unwrap().translated);
+        assert!(keyboard_button(0x84, 0).is_none());
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]

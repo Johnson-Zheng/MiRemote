@@ -1,4 +1,7 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Composition.SystemBackdrops;
+using WinRT;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System;
 using System.IO;
 using System.Drawing;
@@ -13,41 +16,25 @@ namespace MiRemote;
 
 internal sealed class ActivityOverlay
 {
-    private const int ExStyle=0x00080000|0x00000080|0x08000000|0x00000020;
-    private const uint Popup=0x80000000;
-    private const uint UlwAlpha=2;
+    private Image? remote;
+    private readonly Window window=new();
+    private readonly Microsoft.UI.Xaml.Controls.Image image=new();
     private readonly IntPtr hwnd;
-    private readonly DispatcherTimer hideTimer=new();
-    private readonly DispatcherTimer animationTimer=new(){Interval=TimeSpan.FromMilliseconds(16)};
+    private readonly DispatcherTimer hold=new();
     private readonly Stopwatch clock=new();
-    private Bitmap? frame;
-    private Point origin;
-    private int animation,durationMs;
-    private bool visible,skipEntrance;
+    private readonly DesktopAcrylicController? acrylic;
+    private readonly SystemBackdropConfiguration backdrop=new(){IsInputActive=true};
+    private int x0,y0,lift,animation;
+    private bool visible,exiting,animating;
+    private double progress,from;
     private readonly Queue<(string label,long when)> trailItems=new();
-    private static readonly WindowProc Proc=WindowProcedure;
-    private static bool registered;
-    private delegate IntPtr WindowProc(IntPtr window,uint message,IntPtr wParam,IntPtr lParam);
-    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] private struct WindowClass {public uint style;public WindowProc proc;public int clsExtra,windowExtra;public IntPtr instance,icon,cursor,background;public string? menu;public string name;}
-    [StructLayout(LayoutKind.Sequential)] private struct Point {public int x,y;public Point(int x,int y){this.x=x;this.y=y;}}
-    [StructLayout(LayoutKind.Sequential)] private struct Size {public int cx,cy;public Size(int x,int y){cx=x;cy=y;}}
-    [StructLayout(LayoutKind.Sequential,Pack=1)] private struct Blend {public byte operation,flags,alpha,format;}
     [StructLayout(LayoutKind.Sequential)] private struct Rect {public int left,top,right,bottom;}
-    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] private static extern ushort RegisterClassW(ref WindowClass cls);
-    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] private static extern IntPtr CreateWindowExW(int ex,string cls,string title,uint style,int x,int y,int width,int height,IntPtr parent,IntPtr menu,IntPtr instance,IntPtr param);
-    [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern IntPtr DefWindowProcW(IntPtr hwnd,uint message,IntPtr wParam,IntPtr lParam);
-    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd,int command);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int cx,int cy,uint flags);
-    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
-    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd,IntPtr dc);
-    [DllImport("user32.dll",SetLastError=true)] private static extern bool UpdateLayeredWindow(IntPtr hwnd,IntPtr screen,ref Point destination,ref Size size,IntPtr source,ref Point position,int color,ref Blend blend,uint flags);
     [DllImport("user32.dll")] private static extern bool SystemParametersInfoW(uint action,uint param,ref Rect rect,uint update);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
-    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc,IntPtr obj);
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
-    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] private static extern IntPtr GetModuleHandleW(string? name);
-    private static IntPtr WindowProcedure(IntPtr window,uint message,IntPtr wParam,IntPtr lParam)=>message==0x84?new IntPtr(-1):DefWindowProcW(window,message,wParam,lParam);
+    [DllImport("user32.dll")] private static extern int GetWindowLongW(IntPtr hwnd,int index);
+    [DllImport("user32.dll")] private static extern int SetWindowLongW(IntPtr hwnd,int index,int value);
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr hwnd,uint color,byte alpha,uint flags);
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
     private static bool DrawRemoteIcon(Graphics g,string value,RectangleF bounds,System.Drawing.Color color)
     {
         string s=value.Trim().ToLowerInvariant();
@@ -78,12 +65,30 @@ internal sealed class ActivityOverlay
     }
     public ActivityOverlay()
     {
-        var instance=GetModuleHandleW(null);
-        if(!registered){var cls=new WindowClass{proc=Proc,instance=instance,name="MiRemote2ActivityOverlay"};if(RegisterClassW(ref cls)==0)throw new System.ComponentModel.Win32Exception();registered=true;}
-        hwnd=CreateWindowExW(ExStyle,"MiRemote2ActivityOverlay","",Popup,0,0,1,1,IntPtr.Zero,IntPtr.Zero,instance,IntPtr.Zero);
-        if(hwnd==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
-        hideTimer.Tick+=(_,_)=>{hideTimer.Stop();ShowWindow(hwnd,0);visible=false;frame?.Dispose();frame=null;};
-        animationTimer.Tick+=(_,_)=>Animate();
+        window.Content=image;
+        window.AppWindow.IsShownInSwitchers=false;
+        var presenter=(Microsoft.UI.Windowing.OverlappedPresenter)window.AppWindow.Presenter;
+        presenter.IsResizable=presenter.IsMaximizable=presenter.IsMinimizable=false;
+        presenter.SetBorderAndTitleBar(false,false);
+        presenter.IsAlwaysOnTop=true;
+        hwnd=WinRT.Interop.WindowNative.GetWindowHandle(window);
+        // No activation or hit testing, even over an active text field.
+        SetWindowLongW(hwnd,-20,GetWindowLongW(hwnd,-20)|0x080800A0);
+        int corner=2;
+        DwmSetWindowAttribute(hwnd,33,ref corner,4);
+        if(DesktopAcrylicController.IsSupported()){
+            acrylic=new DesktopAcrylicController();
+            acrylic.AddSystemBackdropTarget(window.As<Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop>());
+            acrylic.SetSystemBackdropConfiguration(backdrop);
+        }
+        hold.Tick+=(_,_)=>{hold.Stop();Transition(false);};
+    }
+    public void Close(){
+        hold.Stop();
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering-=Animate;
+        remote?.Dispose();
+        acrylic?.Dispose();
+        window.Close();
     }
     private static bool IsModifier(string s)=>s.Trim().ToLowerInvariant() is "ctrl" or "control" or "左 ctrl" or "右 ctrl" or "lctrl" or "rctrl" or "alt" or "左 alt" or "右 alt" or "lalt" or "ralt" or "shift" or "左 shift" or "右 shift" or "lshift" or "rshift" or "win" or "左 win" or "右 win" or "lwin" or "rwin";
     private static void Round(GraphicsPath path,RectangleF rect,float radius)
@@ -95,41 +100,55 @@ internal sealed class ActivityOverlay
     }
     public void Show(string key,string app,string action,int x,int y,int diameter,double dpi,int duration,int style,bool dark,Windows.UI.Color accent,int scale,int opacity,int placement,int motion,bool showRemote,bool showModifiers,int rounding,bool highContrast,bool trail,int modifierTone,int borderWidth,bool shadowEnabled)
     {
-        animationTimer.Stop();hideTimer.Stop();skipEntrance=visible;frame?.Dispose();
-        animation=Math.Clamp(motion,0,2);durationMs=Math.Max(duration,250);
+        hold.Stop();
+        animation=Math.Clamp(motion,0,2);
         dpi*=Math.Clamp(scale,75,150)/100.0;
-        const int w=350;
+        int w=showRemote?288:236;
         bool hasAction=!string.IsNullOrWhiteSpace(action);
-        int h=hasAction?140:100;
+        int h=(hasAction?128:88)+(trail?18:0);
         int width=(int)(w*dpi),height=(int)(h*dpi);
-        var bitmap=new Bitmap(width,height,PixelFormat.Format32bppPArgb);
-        frame=bitmap;
+        using var bitmap=new Bitmap(width,height,PixelFormat.Format32bppPArgb);
         using(var graphics=Graphics.FromImage(bitmap)){
             graphics.Clear(System.Drawing.Color.Transparent);
             graphics.ScaleTransform((float)dpi,(float)dpi);
             graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            using var shape=new GraphicsPath();
-            shape.AddArc(2,2,24,24,180,90);shape.AddArc(w-26,2,24,24,270,90);shape.AddArc(w-26,h-26,24,24,0,90);shape.AddArc(2,h-26,24,24,90,90);shape.CloseFigure();
+            graphics.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             dark=dark||highContrast;
-            var ink=dark?System.Drawing.Color.FromArgb(255,245,247,250):System.Drawing.Color.FromArgb(255,28,31,38);
-            var subdued=dark?System.Drawing.Color.FromArgb(255,210,215,222):System.Drawing.Color.FromArgb(255,70,75,83);
-            var tint=System.Drawing.Color.FromArgb(255,accent.R,accent.G,accent.B);
-            int bgAlpha=highContrast?255:Math.Clamp(opacity,35,100)*255/100;
-            using var background=new SolidBrush(highContrast?System.Drawing.Color.Black:dark?System.Drawing.Color.FromArgb(bgAlpha,28,31,38):System.Drawing.Color.FromArgb(bgAlpha,247,248,250));
-            graphics.FillPath(background,shape);
+            var ink=dark?Color.FromArgb(249,250,255):Color.FromArgb(22,27,36);
+            var subdued=dark?Color.FromArgb(212,218,230):Color.FromArgb(66,74,90);
+            var tint=Color.FromArgb(accent.R,accent.G,accent.B);
+            var surface=highContrast?Color.Black:dark?Color.FromArgb(24,27,34):Color.FromArgb(245,247,252);
+            bool glass=acrylic!=null&&!highContrast;
+            if(acrylic!=null){
+                backdrop.Theme=dark?SystemBackdropTheme.Dark:SystemBackdropTheme.Light;
+                acrylic.TintColor=acrylic.FallbackColor=Windows.UI.Color.FromArgb(255,surface.R,surface.G,surface.B);
+                acrylic.TintOpacity=highContrast?1f:(float)(.13+.56*(Math.Clamp(opacity,35,100)-35)/65);
+                acrylic.LuminosityOpacity=highContrast?1f:dark?.56f:.67f;
+            }
+            if(!glass)graphics.Clear(surface);
+            if(!highContrast){
+                using var light=new LinearGradientBrush(new Rectangle(0,0,w,h),Color.FromArgb(dark?44:60,tint),Color.FromArgb(0,tint),22f);
+                graphics.FillRectangle(light,0,0,w,h);
+                using var highlight=new Pen(Color.FromArgb(dark?46:168,Color.White),1);
+                graphics.DrawLine(highlight,6,.5f,w-6,.5f);
+            }
             if(borderWidth>0||highContrast){
-                using var accentPen=new Pen(highContrast?ink:tint,highContrast?2:borderWidth);
+                using var shape=new GraphicsPath();
+                Round(shape,new RectangleF(1,1,w-2,h-2),8);
+                using var accentPen=new Pen(highContrast?ink:Color.FromArgb(168,tint),highContrast?2:borderWidth);
                 graphics.DrawPath(accentPen,shape);
             }
             using var accentFill=new SolidBrush(tint);
 
             string imagePath=MainWindow.RemoteArtwork;
-            float remoteHeight=h-16,remoteWidth=remoteHeight*148/574f,remoteX=18+(43-remoteWidth)/2;
-            if(showRemote&&File.Exists(imagePath)){using var remote=Image.FromFile(imagePath);graphics.InterpolationMode=InterpolationMode.HighQualityBicubic;graphics.DrawImage(remote,new RectangleF(remoteX,8,remoteWidth,remoteHeight),new RectangleF(326,113,148,574),GraphicsUnit.Pixel);}
+            float remoteHeight=h-16,remoteWidth=remoteHeight*148/574f,remoteX=13+(43-remoteWidth)/2;
+            if(showRemote&&File.Exists(imagePath)){if(remote==null){using var file=Image.FromFile(imagePath);remote=new Bitmap(file);}graphics.InterpolationMode=InterpolationMode.HighQualityBicubic;graphics.DrawImage(remote,new RectangleF(remoteX,8,remoteWidth,remoteHeight),new RectangleF(326,113,148,574),GraphicsUnit.Pixel);}
             if(showRemote&&diameter>0&&key.Length!=0){
                 float cx=remoteX+(x-326)*remoteWidth/148,cy=8+(y-113)*remoteHeight/574;
                 float radius=Math.Max(3,diameter*remoteWidth/296f);
-                using var halo=new Pen(ink,1.5f);
+                using var halo=new Pen(Color.White,1.5f);
+                using var glow=new SolidBrush(Color.FromArgb(85,tint));
+                graphics.FillEllipse(glow,cx-radius-3,cy-radius-3,2*radius+6,2*radius+6);
                 graphics.FillEllipse(accentFill,cx-radius,cy-radius,2*radius,2*radius);
                 graphics.DrawEllipse(halo,cx-radius,cy-radius,2*radius,2*radius);
             }
@@ -139,12 +158,12 @@ internal sealed class ActivityOverlay
             using var gray=new SolidBrush(subdued);
             using var format=new StringFormat{Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap};
             var keyParts=key.Split('·',2,StringSplitOptions.TrimEntries);
-            float start=showRemote?78:20;
-            bool drawn=DrawRemoteIcon(graphics,keyParts[0],new RectangleF(start,13,24,24),ink);
-            float headingX=drawn?start+32:start;
-            graphics.DrawString(keyParts[0],mainFont,white,new RectangleF(headingX,14,155,25),format);
-            if(keyParts.Length>1){float nameWidth=graphics.MeasureString(keyParts[0],mainFont).Width;graphics.DrawString("· "+keyParts[1],detailFont,gray,new RectangleF(Math.Min(headingX+nameWidth,245),17,90,20),format);}
-            graphics.DrawString(app,detailFont,gray,new RectangleF(start,hasAction?101:55,w-start-16,22),format);
+            float start=showRemote?70:18;
+            bool drawn=DrawRemoteIcon(graphics,keyParts[0],new RectangleF(start,12,21,21),ink);
+            float headingX=drawn?start+27:start;
+            graphics.DrawString(keyParts[0],mainFont,white,new RectangleF(headingX,10,145,26),format);
+            if(keyParts.Length>1){float nameWidth=graphics.MeasureString(keyParts[0],mainFont).Width;graphics.DrawString("· "+keyParts[1],detailFont,gray,new RectangleF(Math.Min(headingX+nameWidth,w-85),13,80,22),format);}
+            graphics.DrawString(app,detailFont,gray,new RectangleF(start,hasAction?94:51,w-start-16,23),format);
             long now=Environment.TickCount64;
             while(trailItems.Count>0 && now-trailItems.Peek().when>6000)trailItems.Dequeue();
             if(trail&&trailItems.Count>0){using var historyFont=new Font("Microsoft YaHei UI",10,FontStyle.Regular,GraphicsUnit.Pixel);graphics.DrawString(string.Join("  ›  ",trailItems.Select(t=>t.label)),historyFont,gray,new RectangleF(start,h-16,w-start-16,14),format);}
@@ -153,15 +172,15 @@ internal sealed class ActivityOverlay
             if(!showModifiers&&chord.Length>1)chord=chord.Where(t=>!IsModifier(t)).ToArray();
             float step=start;
             float available=w-start-16;
-            float natural=chord.Sum(t=>Math.Max(36,graphics.MeasureString(t,mainFont).Width+18))+Math.Max(0,chord.Length-1)*8;
+            float natural=chord.Sum(t=>Math.Max(44,graphics.MeasureString(t,mainFont).Width+18))+Math.Max(0,chord.Length-1)*8;
             float shrink=Math.Min(1,available/Math.Max(1,natural));
             foreach(string token in chord){
-                float cap=Math.Max(1,Math.Max(36,graphics.MeasureString(token,mainFont).Width+18)*shrink);
+                float cap=Math.Max(1,Math.Max(44,graphics.MeasureString(token,mainFont).Width+18)*shrink);
                 using var tile=new GraphicsPath();
                 float radius=style==4?20:style is 3 or 5?Math.Min(rounding,3):Math.Clamp(rounding,0,14);
-                Round(tile,new RectangleF(step,48,cap,40),Math.Min(radius,cap/2));
+                Round(tile,new RectangleF(step,42,cap,40),Math.Min(radius,cap/2));
                 var capTint=IsModifier(token)?modifierTone switch{1=>System.Drawing.Color.FromArgb(49,112,210),2=>System.Drawing.Color.FromArgb(39,139,91),3=>System.Drawing.Color.FromArgb(190,124,25),_=>tint}:tint;
-                using var tokenFill=new SolidBrush(capTint);using var tokenPen=new Pen(capTint,1.5f);
+                using var tokenPen=new Pen(capTint,1.5f);
                 var luminance=(capTint.R*299+capTint.G*587+capTint.B*114)/1000;
                 var capInk=style==5&&!highContrast?(dark?System.Drawing.Color.Black:System.Drawing.Color.White):
                     (style==0||style==3||style==4)&&!highContrast?(luminance>155?System.Drawing.Color.Black:System.Drawing.Color.White):ink;
@@ -169,7 +188,7 @@ internal sealed class ActivityOverlay
                     using var shadow=new SolidBrush(dark?System.Drawing.Color.FromArgb(210,0,0,0):System.Drawing.Color.FromArgb(55,0,0,0));
                     if(shadowEnabled){var state=graphics.Save();graphics.TranslateTransform(0,style==3?5:3);graphics.FillPath(shadow,tile);graphics.Restore(state);}
                     if(highContrast){using var fill=new SolidBrush(System.Drawing.Color.Black);using var outline=new Pen(ink,2);graphics.FillPath(fill,tile);graphics.DrawPath(outline,tile);}else{
-                        using var gradient=new LinearGradientBrush(new RectangleF(step,48,cap,40),System.Drawing.Color.FromArgb(255,Math.Min(255,capTint.R+28),Math.Min(255,capTint.G+28),Math.Min(255,capTint.B+28)),capTint,90);
+                        using var gradient=new LinearGradientBrush(new RectangleF(step,42,cap,40),System.Drawing.Color.FromArgb(255,Math.Min(255,capTint.R+28),Math.Min(255,capTint.G+28),Math.Min(255,capTint.B+28)),capTint,90);
                         graphics.FillPath(gradient,tile);
                         using var edge=new Pen(System.Drawing.Color.FromArgb(60,255,255,255),1);graphics.DrawPath(edge,tile);
                     }
@@ -178,52 +197,78 @@ internal sealed class ActivityOverlay
                     graphics.FillPath(fill,tile);graphics.DrawPath(tokenPen,tile);
                 } else if(style==5){if(highContrast)graphics.DrawPath(tokenPen,tile);else graphics.FillPath(white,tile);}
                 format.Alignment=StringAlignment.Center;format.LineAlignment=StringAlignment.Center;
-                if(!DrawRemoteIcon(graphics,token,new RectangleF(step+(cap-23)/2,56,23,23),capInk)){
+                if(!DrawRemoteIcon(graphics,token,new RectangleF(step+(cap-22)/2,51,22,22),capInk)){
                     using var capBrush=new SolidBrush(capInk);
                     using var fitFont=new Font(mainFont.FontFamily,Math.Max(8,mainFont.Size*shrink),mainFont.Style,GraphicsUnit.Pixel);
-                    graphics.DrawString(token,fitFont,capBrush,new RectangleF(step+2,47,Math.Max(1,cap-4),40),format);
+                    graphics.DrawString(token,fitFont,capBrush,new RectangleF(step+2,41,Math.Max(1,cap-4),40),format);
                 }
                 step+=cap+8*shrink;
             }
         }
         Rect area=new();SystemParametersInfoW(0x0030,0,ref area,0);
         int margin=(int)(28*dpi);
-        int px=placement switch{1=>area.left+margin,2=>area.right-width-margin,_=>area.left+(area.right-area.left-width)/2};
-        int py=placement==3?area.top+margin:area.bottom-height-margin;
-        origin=new Point(px,py);
-        clock.Restart();
-        DrawFrame(animation==0||skipEntrance?(byte)255:(byte)0,animation==2&&!skipEntrance?16:0);
-        SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,0x0001|0x0002|0x0010|0x0040);
-        ShowWindow(hwnd,4);
-        visible=true;
-        if(animation==0){hideTimer.Interval=TimeSpan.FromMilliseconds(durationMs);hideTimer.Start();}
-        else {animationTimer.Interval=TimeSpan.FromMilliseconds(16);animationTimer.Start();}
-    }
-    private void Animate()
-    {
-        double ms=clock.Elapsed.TotalMilliseconds;
-        if(ms>=durationMs){animationTimer.Stop();ShowWindow(hwnd,0);visible=false;frame?.Dispose();frame=null;return;}
-        if(ms>=160&&ms<durationMs-180){
-            DrawFrame(255,0);
-            animationTimer.Interval=TimeSpan.FromMilliseconds(durationMs-ms-179);
-            return;
+        int left=placement switch{1=>area.left+margin,2=>area.right-width-margin,_=>area.left+(area.right-area.left-width)/2};
+        // Leave space for the floating input method toolbar at the lower right.
+        int top=placement==3?area.top+margin:area.bottom-height-margin-(placement==2?(int)(86*dpi):0);
+        x0=left;y0=top;lift=(int)(14*dpi)*(placement==3?-1:1);
+        var resource=new Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap(width,height);
+        var bits=bitmap.LockBits(new Rectangle(0,0,width,height),ImageLockMode.ReadOnly,PixelFormat.Format32bppPArgb);
+        try{
+            using var stream=resource.PixelBuffer.AsStream();
+            int length=bits.Stride*height;
+            var data=System.Buffers.ArrayPool<byte>.Shared.Rent(length);
+            try{
+                Marshal.Copy(bits.Scan0,data,0,length);
+                stream.Write(data,0,length);
+            }finally{System.Buffers.ArrayPool<byte>.Shared.Return(data);}
+        }finally{bitmap.UnlockBits(bits);}
+        resource.Invalidate();
+        if(visible&&animation!=0){
+            var visual=Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(image);
+            var refresh=visual.Compositor.CreateScalarKeyFrameAnimation();
+            refresh.InsertKeyFrame(0,.65f);
+            refresh.InsertKeyFrame(1,1);
+            refresh.Duration=TimeSpan.FromMilliseconds(115);
+            visual.StartAnimation("Opacity",refresh);
         }
-        animationTimer.Interval=TimeSpan.FromMilliseconds(16);
-        double t=Math.Min(1,ms/160);double ease=skipEntrance?1:1-Math.Pow(1-t,3);
-        double fadeOut=Math.Min(1,(durationMs-ms)/180);
-        byte alpha=(byte)(255*ease*fadeOut);
-        int offset=animation==2?(int)(16*(1-ease)+12*(1-fadeOut)):0;
-        DrawFrame(alpha,offset);
+        image.Source=resource;
+        image.Stretch=Microsoft.UI.Xaml.Media.Stretch.Fill;
+        window.AppWindow.Resize(new Windows.Graphics.SizeInt32(width,height));
+        if(!visible){
+            progress=animation==0?1:0;
+            DrawFrame();
+            window.AppWindow.Show(false);
+            visible=true;
+        }
+        if(exiting||!animating)Transition(true);
+        hold.Interval=TimeSpan.FromMilliseconds(Math.Max(250,duration)-(animation==0?0:155));
+        hold.Start();
     }
-    private void DrawFrame(byte alpha,int offset)
-    {
-        if(frame==null)return;
-        IntPtr screen=GetDC(IntPtr.Zero),memory=CreateCompatibleDC(screen),handle=frame.GetHbitmap(System.Drawing.Color.FromArgb(0));
-        IntPtr old=SelectObject(memory,handle);
-        try {
-            var destination=new Point(origin.x,origin.y+offset);
-            var size=new Size(frame.Width,frame.Height);var source=new Point(0,0);var blend=new Blend{alpha=alpha,format=1};
-            if(!UpdateLayeredWindow(hwnd,screen,ref destination,ref size,memory,ref source,0,ref blend,UlwAlpha))throw new System.ComponentModel.Win32Exception();
-        } finally {SelectObject(memory,old);DeleteObject(handle);DeleteDC(memory);ReleaseDC(IntPtr.Zero,screen);}
+    private void Transition(bool show){
+        exiting=!show;
+        from=progress;
+        clock.Restart();
+        if(!animating){
+            animating=true;
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering+=Animate;
+        }
+        Animate(null,null);
+    }
+    private void Animate(object? sender,object? args){
+        double target=exiting?0:1;
+        double delta=Math.Abs(target-from);
+        double t=animation==0||delta<0.001?1:Math.Min(1,clock.Elapsed.TotalMilliseconds/((exiting?155:220)*delta));
+        double ease=exiting?t*t*(3-2*t):1-Math.Pow(1-t,4);
+        progress=from+(target-from)*ease;
+        DrawFrame();
+        if(t<1)return;
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering-=Animate;
+        animating=false;
+        if(exiting){window.AppWindow.Hide();visible=false;}
+    }
+    private void DrawFrame(){
+        int offset=animation==2?(int)Math.Round(lift*(1-progress)):0;
+        SetLayeredWindowAttributes(hwnd,0,(byte)Math.Round(255*progress),2);
+        SetWindowPos(hwnd,new IntPtr(-1),x0,y0+offset,0,0,0x0011);
     }
 }

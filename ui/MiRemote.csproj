@@ -13,7 +13,7 @@
     <RootNamespace>MiRemote</RootNamespace>
     <AssemblyName>MiRemote</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.3.1</Version>
+    <Version>2.3.2</Version>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208"/>
